@@ -1,0 +1,25 @@
+name: Convert all md files to PDF
+
+on:
+  workflow_dispatch: #Call button
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Convert md to pdf
+        uses: IETV/Github_MarkdownToPDF@v1.0
+        with:
+          output_dir: pdf_output
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} #Used for github markdown api
+
+      - name: Upload PDFs as artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf
+          path: pdf_output

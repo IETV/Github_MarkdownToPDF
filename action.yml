@@ -1,0 +1,94 @@
+name: Markdown to PDF
+description: Converts Markdown files to PDF using GitHub Markdown API and Puppeteer
+author: AlexanderHIETV
+
+inputs:
+  output_dir:
+    description: "Directory where PDFs will be written"
+    required: false
+    default: "pdf_output"
+
+runs:
+  using: "composite"
+  steps:
+
+    - name: Check valid GITHUB_TOKEN
+      shell: bash
+      run: |
+        if [ -z "$GITHUB_TOKEN" ]; then
+          echo "ERROR: This action requires GITHUB_TOKEN. Did you forget 'secrets: inherit'?"
+          exit 1
+        fi
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+          sudo apt-get update
+          sudo apt-get install -y nodejs npm curl jq
+          npm init -y
+          npm install puppeteer
+
+    - name: Download GitHub Markdown CSS
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        curl -L \
+          https://raw.githubusercontent.com/sindresorhus/github-markdown-css/main/github-markdown-light.css \
+          -o github-markdown.css
+
+    - name: Convert md files to pdf
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        mkdir -p "$GITHUB_WORKSPACE/${{ inputs.output_dir }}"
+
+        echo "Loop through all md files, exclude node-modules"
+        find "$GITHUB_WORKSPACE" \
+          -path "$GITHUB_WORKSPACE/node_modules" -prune -o \
+          -name "*.md" -print0 |
+        while IFS= read -r -d '' ghfile; do
+          file="${ghfile#"$GITHUB_WORKSPACE"/}"
+          echo "Processing: $file"
+
+          # Call GitHub Markdown API
+          content_html=$(curl -fsS \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "$(jq -Rs '{ text: ., mode: "gfm" }' < "$ghfile")" \
+            https://api.github.com/markdown)
+
+          # Split file path into dir and base name
+          dir_path=$(dirname "$file")
+          base_name=$(basename "$file" .md)
+
+          # Normalize directory path (strip leading "./")
+          dir_path=${dir_path#./}
+
+          # Build prefix based on directory structure
+          if [ "$dir_path" = "." ] || [ -z "$dir_path" ]; then
+            prefix=""
+          else
+            prefix="${dir_path//\//-}-"
+          fi
+
+          #Create pdf name and path
+          pdf_name="${prefix}${base_name}.pdf"
+          pdf_file="${{ inputs.output_dir }}/$pdf_name"
+  
+          echo "Output PDF will be: $pdf_file"
+
+          #Create empty HTML file
+          full_html="document.html"
+
+          #Load template html file
+          template_html=$(< ${{ github.action_path }}/template.html)
+
+          #Merge template and markdown content
+          escaped_html=$(printf '%s' "$content_html" | sed 's/\\/\\\\/g; s/&/\\&/g')
+          printf "%s" "${template_html//@@CONTENT@@/$escaped_html}" > "$full_html"
+
+          #Convert HTML content to PDF
+          node ${{ github.action_path }}/html-to-pdf.js "$full_html" "$GITHUB_WORKSPACE/$pdf_file"
+          echo "Created $pdf_file"
+        done
