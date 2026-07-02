@@ -81,12 +81,18 @@ runs:
           #Create empty HTML file
           full_html="document.html"
 
-          #Load template html file
+          # Load template html file
           template_html=$(< ${{ github.action_path }}/template.html)
 
-          #Merge template and markdown content
+          # Extract absolute directory path of the markdown file for local image resolution
+          file_dir=$(dirname "$ghfile")
+ 
+          # Substitute the actual file directory path into the template's <base> tag
+          template_with_base="${template_html//@@BASE_PATH@@/$file_dir}"
+ 
+          # Merge template and markdown content
           escaped_html=$(printf '%s' "$content_html" | sed 's/\\/\\\\/g; s/&/\\&/g')
-          printf "%s" "${template_html//@@CONTENT@@/$escaped_html}" > "$full_html"
+          printf "%s" "${template_with_base//@@CONTENT@@/$escaped_html}" > "$full_html"
 
           #Convert HTML content to PDF
           node ${{ github.action_path }}/html-to-pdf.js "$full_html" "$GITHUB_WORKSPACE/$pdf_file"
