@@ -8,7 +8,8 @@ const puppeteer = require("puppeteer");
   const browser = await puppeteer.launch({
     args: [
       "--no-sandbox",
-      "--disable-setuid-sandbox"
+      "--disable-setuid-sandbox",
+      "--allow-file-access-from-files"
     ]
   });
 
